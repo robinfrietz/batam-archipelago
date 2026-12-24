@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Batam Archipelago — Harbor of a Thousand Lights</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#06283d;
+    font-family:Georgia,'Times New Roman',serif;color:#fff8e7}
+  #game{position:fixed;inset:0;display:block}
+  .panel{position:fixed;background:rgba(6,32,48,.78);border:1px solid rgba(255,214,140,.55);
+    border-radius:12px;padding:10px 14px;backdrop-filter:blur(3px);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+  #hud{top:12px;left:12px;max-width:min(360px,72vw);pointer-events:none}
+  #hud h1{font-size:19px;margin:0 0 2px;letter-spacing:.4px;color:#ffe3a3}
+  #hud .sub{font-size:12px;opacity:.85;font-style:italic}
+  #quest{margin-top:8px;font-size:14px;line-height:1.35}
+  #quest b{color:#ffd98a}
+  #stats{margin-top:6px;font-size:13px;display:flex;gap:14px;flex-wrap:wrap}
+  #clockwrap{top:12px;right:12px;text-align:center;pointer-events:none}
+  #clock{font-size:20px;color:#ffe3a3}
+  #weather{font-size:12px;opacity:.9}
+  #minimap{position:fixed;right:12px;top:96px;width:168px;height:168px;border-radius:12px;
+    border:1px solid rgba(255,214,140,.55);background:rgba(6,40,60,.85)}
+  #dialog{left:50%;bottom:26px;transform:translateX(-50%);width:min(620px,92vw);display:none}
+  #dialog .who{color:#ffd98a;font-weight:bold;font-size:15px}
+  #dialog .line{font-size:16px;line-height:1.45;margin-top:3px}
+  #dialog .hint{font-size:12px;opacity:.8;margin-top:6px}
+  #toast{left:50%;top:18%;transform:translateX(-50%);font-size:17px;display:none;text-align:center;
+    color:#ffe9b8;pointer-events:none}
+  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 35%,rgba(10,60,90,.55),rgba(3,20,34,.88));z-index:5}
+  #card{width:min(640px,92vw);text-align:center;padding:28px 30px}
+  #card h1{font-size:38px;margin:0;color:#ffe3a3;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+  #card h2{font-size:17px;font-weight:normal;font-style:italic;margin:6px 0 14px;opacity:.92}
+  #card p{font-size:15px;line-height:1.55;text-align:left}
+  #card .keys{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+  .key{background:rgba(255,227,163,.14);border:1px solid rgba(255,214,140,.5);border-radius:8px;
+    padding:5px 10px;font-size:13px}
+  button{font-family:inherit;font-size:17px;background:linear-gradient(#e8a33d,#c97a1e);color:#fff8e7;
+    border:1px solid #ffd98a;border-radius:10px;padding:11px 30px;cursor:pointer}
+  button:hover{filter:brightness(1.12)}
+  #buttons{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;z-index:4}
+  #buttons button{font-size:13px;padding:7px 13px;background:rgba(6,32,48,.8)}
+  #stick{position:fixed;right:26px;bottom:26px;width:116px;height:116px;border-radius:50%;
+    border:2px solid rgba(255,214,140,.5);background:rgba(6,32,48,.35);display:none;z-index:4;touch-action:none}
+  #nub{position:absolute;left:38px;top:38px;width:40px;height:40px;border-radius:50%;
+    background:rgba(255,217,138,.75)}
+  #talkbtn{position:fixed;right:160px;bottom:52px;display:none;z-index:4}
+  @media (pointer:coarse){#stick{display:block}#talkbtn{display:block}
+    #minimap{width:112px;height:112px;top:92px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="panel">
+  <h1>Batam Archipelago</h1>
+  <div class="sub">Harbor of a Thousand Lights</div>
+  <div id="quest"></div>
+  <div id="stats">
+    <span id="lanterns">🏮 0 / 12</span>
+    <span id="shells">🐚 0</span>
+    <span id="place">📍 Harbor Island</span>
+  </div>
+</div>
+
+<div id="clockwrap" class="panel">
+  <div id="clock">☀ 09:00</div>
+  <div id="weather">clear skies</div>
+</div>
+<canvas id="minimap" width="336" height="336"></canvas>
+
+<div id="dialog" class="panel">
+  <div class="who"></div>
+  <div class="line"></div>
+  <div class="hint">Press E / tap Talk to continue</div>
+</div>
+<div id="toast" class="panel"></div>
+
+<div id="buttons">
+  <button id="helpbtn">? Help</button>
+  <button id="mutebtn">🔊 Sound</button>
+  <button id="pausebtn">⏸ Pause</button>
+</div>
+<div id="stick"><div id="nub"></div></div>
+<button id="talkbtn">💬 Talk</button>
+
+<div id="overlay">
+  <div id="card" class="panel">
+    <h1>Batam Archipelago</h1>
+    <h2>Harbor of a Thousand Lights</h2>
+    <p>Five islands, one festival. You are <b>Nara</b>, the harbor runner. Carry Mara's
+       parcel across the water to the floating market, bring lantern oil to the old
+       lighthouse, then gather the twelve festival lanterns scattered over the
+       archipelago before the Harbor of a Thousand Lights begins.</p>
+    <p>Walk the islands, sail between them (step into the water and your little boat
+       takes over), talk to everyone — the fisher, the mapmaker and the mangrove
+       warden all know things worth knowing. Watch the sky: day turns to night,
+       rain rolls in, and the lanterns only truly shine after dark.</p>
+    <div class="keys">
+      <span class="key">W A S D / ←↑↓→ move</span>
+      <span class="key">Shift sprint</span>
+      <span class="key">E talk / interact</span>
+      <span class="key">M minimap</span>
+      <span class="key">P pause</span>
+      <span class="key">Touch joystick on mobile</span>
+    </div>
+    <button id="startbtn">⛵ Set sail</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   Batam Archipelago — Harbor of a Thousand Lights
+   A single-file open-world browser game. No external assets:
+   every island, house, tree, boat and lantern is drawn
+   procedurally on canvas. Explore 5 islands, sail between
+   them, talk to 6 NPCs, finish a 3-quest chain, collect
+   12 festival lanterns under a day/night cycle and rain.
+   ============================================================ */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const mini = document.getElementById('minimap');
+const mctx = mini.getContext('2d');
+const WORLD = 4200;                 // world is WORLD x WORLD pixels
+const params = new URLSearchParams(location.search);
+const DEMO = params.has('demo');
+
+/* ---------- deterministic decoration rng ---------- */
+let seed = 20261224;
+function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+function rr(a, b) { return a + rnd() * (b - a); }
+function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
+
+/* ---------- the five islands ---------- */
+const islands = [
+  { name: 'Harbor Island',    x: 1150, y: 2550, rx: 720, ry: 560, grass: '#4d9a52', sand: '#ecd9a0' },
+  { name: 'Floating Market',  x: 2650, y: 3000, rx: 560, ry: 430, grass: '#57a05a', sand: '#f0dc9f' },
+  { name: 'Lighthouse Rock',  x: 3300, y: 1150, rx: 470, ry: 420, grass: '#5d9c63', sand: '#e7d6a4' },
+  { name: 'Mangrove Hollow',  x: 1250, y: 1050, rx: 600, ry: 470, grass: '#3e8a4e', sand: '#dccb96' },
+  { name: 'Coral Cay',        x: 2350, y: 1950, rx: 380, ry: 320, grass: '#63ab63', sand: '#f4e3ac' },
+];
+function islandAt(x, y) {
+  for (const i of islands) {
+    const dx = (x - i.x) / i.rx, dy = (y - i.y) / i.ry;
+    if (dx * dx + dy * dy < 1) return i;
+  }
+  return null;
+}
+function landDepth(x, y) {           // <1 on land, smaller = deeper inland
+  let best = 99;
+  for (const i of islands) {
+    const dx = (x - i.x) / i.rx, dy = (y - i.y) / i.ry;
+    best = Math.min(best, Math.sqrt(dx * dx + dy * dy));
+  }
+  return best;
+}
+
+/* ---------- scenery, scattered once ---------- */
+const trees = [], houses = [], stalls = [], rocks = [], flowers = [], docks = [], boats = [];
+function scatter(list, island, n, minDepth, maxDepth, make) {
+  let placed = 0, guard = 0;
+  while (placed < n && guard++ < n * 60) {
+    const a = rnd() * Math.PI * 2, d = rr(minDepth, maxDepth);
+    const x = island.x + Math.cos(a) * island.rx * d;
+    const y = island.y + Math.sin(a) * island.ry * d;
+    list.push(make(x, y)); placed++;
+  }
+}
+for (const isl of islands) {
+  scatter(trees, isl, isl.name === 'Mangrove Hollow' ? 90 : 46, 0.15, 0.88,
+    (x, y) => ({ x, y, r: rr(15, 27), hue: rr(-14, 14), mangrove: isl.name === 'Mangrove Hollow' }));
+  scatter(rocks, isl, 14, 0.82, 1.02, (x, y) => ({ x, y, r: rr(8, 20), a: rr(0, 6.3) }));
+  scatter(flowers, isl, 70, 0.1, 0.9,
+    (x, y) => ({ x, y, c: pick(['#ff8fab', '#ffd166', '#f4f1de', '#e07a5f', '#cdb4db']) }));
+}
+/* Harbor town: two rows of houses along the main path */
+for (let i = 0; i < 7; i++) {
+  houses.push({ x: 820 + i * 118, y: 2380, w: 78, h: 62, roof: pick(['#b5523c', '#a34a3a', '#c05f3f', '#8f5a44']), wall: pick(['#f6e7c8', '#f2ddba', '#eed9b8']) });
+  houses.push({ x: 880 + i * 118, y: 2720, w: 78, h: 62, roof: pick(['#b5523c', '#96503f', '#c05f3f']), wall: pick(['#f6e7c8', '#f0dcb4']) });
+}
+houses.push({ x: 1130, y: 2180, w: 96, h: 74, roof: '#7c4a2d', wall: '#f8ecd0', sign: 'HARBOR HALL' });
+houses.push({ x: 3250, y: 1330, w: 70, h: 56, roof: '#96503f', wall: '#f6e7c8', sign: 'KEEPER' });
+houses.push({ x: 1280, y: 1180, w: 72, h: 58, roof: '#5d7a3a', wall: '#efe0bc', sign: 'WARDEN' });
+/* Floating-market stalls around a plaza */
+for (let i = 0; i < 9; i++) {
+  const a = (i / 9) * Math.PI * 2;
+  stalls.push({ x: 2650 + Math.cos(a) * 240, y: 3000 + Math.sin(a) * 175,
+    c: pick(['#e07a5f', '#3d8bfd', '#f2cc8f', '#81b29a', '#e5989b']), goods: pick(['🍍', '🐟', '🧺', '🏺', '🍌', '🦐']) });
+}
+/* Docks reaching into the water + moored boats */
+for (const [x, y, a] of [[1780, 2550, 0], [2150, 2950, Math.PI], [2950, 1400, 2.4], [1750, 1200, 0.4], [2350, 2280, Math.PI / 2]]) {
+  docks.push({ x, y, a });
+  boats.push({ x: x + Math.cos(a) * 95, y: y + Math.sin(a) * 95 + 26, a: a + 0.5, c: pick(['#c96f4a', '#4a7dc9', '#c9a44a']), bob: rr(0, 6) });
+}
+for (let i = 0; i < 6; i++) boats.push({ x: rr(500, 3800), y: rr(500, 3800), a: rr(0, 6.3), c: pick(['#c96f4a', '#4a7dc9', '#7a9a4a']), bob: rr(0, 6), drift: true });
+
+/* Wooden causeways: walkable bridges between neighbouring islands */
+const bridges = [
+  { x1: 1760, y1: 2480, x2: 2070, y2: 2130 },   // Harbor Island -> Coral Cay
+  { x1: 2420, y1: 2700, x2: 2360, y2: 2290 },   // Floating Market -> Coral Cay
+  { x1: 1760, y1: 1280, x2: 2040, y2: 1760 },   // Mangrove Hollow -> Coral Cay
+];
+function onBridge(x, y) {
+  for (const b of bridges) {
+    const dx = b.x2 - b.x1, dy = b.y2 - b.y1;
+    const t = Math.max(0, Math.min(1, ((x - b.x1) * dx + (y - b.y1) * dy) / (dx * dx + dy * dy)));
+    if (Math.hypot(x - (b.x1 + dx * t), y - (b.y1 + dy * t)) < 30) return true;
+  }
+  return false;
+}
+const lighthouse = { x: 3300, y: 980, lit: false };
+const solids = [];                   // circles the player cannot walk through
+for (const h of houses) solids.push({ x: h.x + h.w / 2, y: h.y + h.h / 2, r: Math.max(h.w, h.h) * 0.52 });
+for (const s of stalls) solids.push({ x: s.x, y: s.y, r: 30 });
+solids.push({ x: lighthouse.x, y: lighthouse.y, r: 46 });
+
+/* ---------- collectibles ---------- */
+const lanternSpots = [
+  [760, 2250], [1520, 2900], [1150, 2050], [2650, 2720], [2350, 3250], [3000, 3050],
+  [3300, 820], [3050, 1250], [1000, 820], [1520, 1250], [2350, 1750], [2150, 2100],
+];
+const lanterns = lanternSpots.map(([x, y], i) => ({ x, y, id: i, got: false, sway: rr(0, 6) }));
+const shells = [];
+for (const isl of islands) scatter(shells, isl, 9, 0.86, 0.99, (x, y) => ({ x, y, got: false, c: pick(['#ffd6e0', '#fff1d6', '#d6ecff']) }));
+
+/* ---------- people ---------- */
+const npcs = [
+  { id: 'mara', name: 'Mara the Harbor Keeper', x: 1180, y: 2480, c: '#e07a5f', hat: '#7c4a2d', wander: 26 },
+  { id: 'jun', name: 'Jun of the Floating Market', x: 2650, y: 2960, c: '#3d8bfd', hat: '#f2cc8f', wander: 60 },
+  { id: 'sari', name: 'Sari the Lighthouse Keeper', x: 3220, y: 1120, c: '#9b5de5', hat: '#3a2a5a', wander: 34 },
+  { id: 'pakde', name: 'Pakde the Fisher', x: 1720, y: 2620, c: '#81b29a', hat: '#d9c07a', wander: 18 },
+  { id: 'lila', name: 'Lila the Mapmaker', x: 2350, y: 1980, c: '#f15bb5', hat: '#fff3b0', wander: 80 },
+  { id: 'tomo', name: 'Tomo the Mangrove Warden', x: 1250, y: 1080, c: '#588157', hat: '#344e41', wander: 55 },
+];
+for (const n of npcs) { n.homeX = n.x; n.homeY = n.y; n.tx = n.x; n.ty = n.y; n.wait = rr(0, 3); n.face = 1; n.step = rr(0, 6); }
+
+/* ---------- game state ---------- */
+const player = { x: 1150, y: 2620, vx: 0, vy: 0, face: 1, step: 0, sailing: false, angle: 0 };
+const state = {
+  started: false, paused: false, finished: false, muted: false,
+  quest: 0,                 // 0 talk Mara, 1 deliver parcel, 2 oil to lighthouse,
+                            // 3 light it / gather lanterns, 4 return to Mara, 5 done
+  lanterns: 0, shells: 0, clockMin: 9 * 60, rain: 0, rainTarget: 0, weatherT: 40,
+  startedAt: 0, elapsed: 0, dialog: null, dialogIdx: 0, dialogDone: null,
+  showMini: true, festival: 0,
+};
+const keys = {};
+let camX = player.x, camY = player.y, viewW = 960, viewH = 600, lastTs = 0;
+const stars = Array.from({ length: 170 }, () => ({ x: rnd(), y: rnd() * 0.7, r: rr(0.6, 1.9), tw: rr(0, 6) }));
+const raindrops = Array.from({ length: 220 }, () => ({ x: rnd(), y: rnd(), s: rr(0.7, 1.3) }));
+const fireflies = Array.from({ length: 42 }, () => ({ x: rr(500, 3800), y: rr(500, 3800), p: rr(0, 6) }));
+
+/* ---------- tiny synth sounds (no audio files) ---------- */
+let audioCtx = null;
+function beep(freq, dur, type, gain) {
+  if (state.muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain || 0.06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* sound is optional */ }
+}
+const sndPickup = () => { beep(880, 0.16); setTimeout(() => beep(1318, 0.22), 90); };
+const sndTalk = () => beep(520, 0.09, 'triangle', 0.045);
+const sndQuest = () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.26, 'triangle', 0.06), i * 120)); };
+
+/* ---------- HUD, toast, dialog ---------- */
+const $ = id => document.getElementById(id);
+const questText = [
+  'Talk to <b>Mara</b> by Harbor Hall (follow the gold marker).',
+  'Sail east and deliver Mara\'s parcel to <b>Jun</b> at the Floating Market.',
+  'Carry the lantern oil north-east to <b>Sari</b> at Lighthouse Rock.',
+  'Light the lighthouse, then gather the <b>12 festival lanterns</b> across the islands.',
+  'All lanterns gathered! Return to <b>Mara</b> at the harbor for the festival.',
+  'The Harbor of a Thousand Lights is lit. 🎉',
+];
+function refreshHud() {
+  $('quest').innerHTML = '🧭 ' + questText[state.quest];
+  $('lanterns').textContent = '🏮 ' + state.lanterns + ' / 12' +
+    (state.quest === 1 ? ' · 📦 parcel' : state.quest === 2 ? ' · 🛢 lantern oil' : '');
+  $('shells').textContent = '🐚 ' + state.shells;
+  const isl = islandAt(player.x, player.y);
+  $('place').textContent = '📍 ' + (player.sailing ? 'Open water' : (isl ? isl.name : 'The shallows'));
+}
+let toastTimer = 0;
+function toast(msg, ms) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', ms || 3400);
+}
+function say(who, lines, done) {
+  state.dialog = { who, lines }; state.dialogIdx = 0; state.dialogDone = done || null;
+  showDialog(); sndTalk();
+}
+function showDialog() {
+  const d = state.dialog; if (!d) { $('dialog').style.display = 'none'; return; }
+  $('dialog').style.display = 'block';
+  $('dialog').querySelector('.who').textContent = d.who;
+  $('dialog').querySelector('.line').textContent = d.lines[state.dialogIdx];
+}
+function advanceDialog() {
+  if (!state.dialog) return false;
+  state.dialogIdx++;
+  if (state.dialogIdx >= state.dialog.lines.length) {
+    const done = state.dialogDone; state.dialog = null; state.dialogDone = null;
+    showDialog(); if (done) done();
+  } else { showDialog(); sndTalk(); }
+  return true;
+}
+
+/* ---------- quest conversations ---------- */
+function talkTo(npc) {
+  const q = state.quest;
+  if (npc.id === 'mara') {
+    if (q === 0) say(npc.name, [
+      'Nara! Just in time. Tonight is the Harbor of a Thousand Lights, and half my festival is still scattered over five islands.',
+      'First: this parcel of spice cakes goes to Jun at the Floating Market, east across the water. Step into the shallows and your boat will carry you.',
+      'He will give you lantern oil for Sari at the lighthouse. And keep an eye out for the twelve festival lanterns — gold markers on your map.',
+    ], () => { state.quest = 1; sndQuest(); toast('📦 Parcel received — sail to the Floating Market'); refreshHud(); });
+    else if (q === 4) say(npc.name, [
+      'Twelve lanterns, a lit lighthouse, and you back before the festival. Look at that harbor glow!',
+      'You did it, Nara. The Harbor of a Thousand Lights is yours tonight.',
+    ], finishGame);
+    else if (q === 5) say(npc.name, ['Still glowing, thanks to you. Happy festival, Nara!']);
+    else say(npc.name, ['The festival waits for no tide, Nara. Follow the gold marker — and mind the rain squalls.']);
+  } else if (npc.id === 'jun') {
+    if (q === 1) say(npc.name, [
+      'Spice cakes from Mara? She remembers my weakness. Here — a flask of her lantern oil, pressed from market coconuts.',
+      'Take it north-east to Sari on Lighthouse Rock. The old lamp must burn tonight of all nights.',
+      'Oh, and two festival lanterns drifted near my stalls. The map knows where.',
+    ], () => { state.quest = 2; sndQuest(); toast('🛢 Lantern oil received — sail to Lighthouse Rock'); refreshHud(); });
+    else if (q === 0) say(npc.name, ['Best pineapples in the archipelago! Mara at the harbor usually sends me a runner… that would be you, soon enough.']);
+    else say(npc.name, ['When the lanterns light, my whole market floats on gold. Come back tonight and eat free, runner.']);
+  } else if (npc.id === 'sari') {
+    if (q === 2) say(npc.name, [
+      'Lantern oil! The lamp has been dark three nights and the fishing boats feel their way home by memory.',
+      'Pour it in with me… there. Stand back, Nara — and watch the water learn the way home.',
+    ], () => {
+      lighthouse.lit = true; state.quest = 3; sndQuest();
+      toast('🔦 The lighthouse burns again! Now gather the 12 festival lanterns');
+      if (state.lanterns >= 12) state.quest = 4;
+      refreshHud();
+    });
+    else if (q < 2) say(npc.name, ['No oil, no light, runner. Jun at the floating market presses the good stuff — if Mara sends you.']);
+    else say(npc.name, ['See that beam sweep the strait? Every boat out there just exhaled. Now, those twelve lanterns…']);
+  } else if (npc.id === 'pakde') {
+    say(npc.name, [
+      'Wind smells of rain, runner. Squalls roll through, then the sky apologises with stars.',
+      'Shells on every beach if you like collecting. My granddaughter trades them for spice cakes.',
+      player.sailing ? 'Nice boat. She sits low — good in a chop.' : 'Your boat waits in the shallows whenever you step off the sand.',
+    ]);
+  } else if (npc.id === 'lila') {
+    say(npc.name, [
+      'I am charting Coral Cay before the festival. Five islands, twelve lanterns, one very patient mapmaker.',
+      'Your minimap marks the next quest in gold and lanterns as pale dots. Press M to hide it if you like getting lost beautifully.',
+      'Mangrove Hollow, north-west, hides two lanterns and the best fireflies after dark.',
+    ]);
+  } else if (npc.id === 'tomo') {
+    say(npc.name, [
+      'Walk soft in the mangroves, runner. The roots hold the island together and the crabs hold grudges.',
+      'Two festival lanterns hang here. Take them with thanks — the hollow lends its light gladly tonight.',
+    ]);
+  }
+}
+function finishGame() {
+  state.quest = 5; state.finished = true; state.festival = 1; sndQuest(); refreshHud();
+  const mins = Math.floor(state.elapsed / 60), secs = Math.floor(state.elapsed % 60);
+  $('card').innerHTML =
+    '<h1>🏮 A Thousand Lights 🏮</h1><h2>The festival begins over Batam Archipelago</h2>' +
+    '<p>Parcel delivered, lighthouse lit, twelve lanterns gathered. The harbor ' +
+    'glows from Harbor Island to Coral Cay, and every boat in the strait is ' +
+    'steering by your light tonight.</p>' +
+    '<p><b>Your run:</b> ' + mins + 'm ' + String(secs).padStart(2, '0') + 's · ' +
+    '🏮 ' + state.lanterns + '/12 lanterns · 🐚 ' + state.shells + ' shells</p>' +
+    '<div class="keys"><span class="key">Keep exploring — the islands stay open</span></div>' +
+    '<button id="againbtn">🌙 Stay for the festival</button>';
+  $('overlay').style.display = 'flex';
+  $('againbtn').onclick = () => { $('overlay').style.display = 'none'; };
+}
+
+/* ---------- input ---------- */
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
+  if ((e.key === 'e' || e.key === 'E' || e.key === ' ') && state.started) interact();
+  if (e.key === 'm' || e.key === 'M') { state.showMini = !state.showMini; mini.style.display = state.showMini ? 'block' : 'none'; }
+  if (e.key === 'p' || e.key === 'P') togglePause();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+function nearestNpc(maxDist) {
+  let best = null, bd = maxDist;
+  for (const n of npcs) {
+    const d = Math.hypot(n.x - player.x, n.y - player.y);
+    if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+function interact() {
+  if (advanceDialog()) return;
+  const npc = nearestNpc(95);
+  if (npc) talkTo(npc);
+}
+const stick = { active: false, dx: 0, dy: 0 };
+(function initStick() {
+  const el = $('stick'), nub = $('nub');
+  function move(e) {
+    const r = el.getBoundingClientRect();
+    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+    stick.dx = dx; stick.dy = dy;
+    nub.style.left = (38 + dx * 34) + 'px'; nub.style.top = (38 + dy * 34) + 'px';
+  }
+  el.addEventListener('pointerdown', e => { stick.active = true; el.setPointerCapture(e.pointerId); move(e); });
+  el.addEventListener('pointermove', e => { if (stick.active) move(e); });
+  const end = () => { stick.active = false; stick.dx = stick.dy = 0; nub.style.left = '38px'; nub.style.top = '38px'; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+})();
+$('talkbtn').onclick = () => interact();
+$('mutebtn').onclick = () => { state.muted = !state.muted; $('mutebtn').textContent = state.muted ? '🔇 Muted' : '🔊 Sound'; };
+function togglePause() {
+  if (!state.started) return;
+  state.paused = !state.paused;
+  $('pausebtn').textContent = state.paused ? '▶ Resume' : '⏸ Pause';
+  if (state.paused) toast('⏸ Paused — the tide waits', 1600);
+}
+$('pausebtn').onclick = togglePause;
+$('helpbtn').onclick = () => { $('overlay').style.display = 'flex'; };
+$('startbtn').onclick = startGame;
+function startGame() {
+  $('overlay').style.display = 'none';
+  if (!state.started) {
+    state.started = true; state.startedAt = performance.now();
+    toast('🧭 Find Mara by Harbor Hall — gold marker on the minimap', 4200);
+  }
+  refreshHud();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && state.started && !state.paused) togglePause(); });
+
+/* ---------- simulation ---------- */
+function questTarget() {
+  switch (state.quest) {
+    case 0: case 4: return npcs[0];
+    case 1: return npcs[1];
+    case 2: return npcs[2];
+    case 3: {
+      let best = null, bd = 1e9;
+      for (const l of lanterns) if (!l.got) {
+        const d = Math.hypot(l.x - player.x, l.y - player.y);
+        if (d < bd) { bd = d; best = l; }
+      }
+      return best;
+    }
+    default: return null;
+  }
+}
+function update(dt, t) {
+  /* clock: a full day every 3 minutes */
+  state.clockMin = (state.clockMin + dt * (24 * 60 / 180)) % (24 * 60);
+  /* weather: squalls roll in and out */
+  state.weatherT -= dt;
+  if (state.weatherT <= 0) {
+    state.weatherT = 35 + Math.random() * 45;
+    state.rainTarget = state.rainTarget > 0 ? 0 : (Math.random() < 0.55 ? 1 : 0);
+  }
+  state.rain += (state.rainTarget - state.rain) * Math.min(1, dt * 0.35);
+
+  /* NPCs amble around home */
+  for (const n of npcs) {
+    n.wait -= dt;
+    if (n.wait <= 0) {
+      n.tx = n.homeX + (Math.random() - 0.5) * 2 * n.wander;
+      n.ty = n.homeY + (Math.random() - 0.5) * 2 * n.wander;
+      n.wait = 2 + Math.random() * 4;
+    }
+    const dx = n.tx - n.x, dy = n.ty - n.y, d = Math.hypot(dx, dy);
+    if (d > 4 && landDepth(n.tx, n.ty) < 0.97) {
+      n.x += dx / d * 34 * dt; n.y += dy / d * 34 * dt;
+      n.face = dx >= 0 ? 1 : -1; n.step += dt * 7;
+    }
+  }
+  for (const b of boats) if (b.drift) { b.x += Math.sin(t * 0.05 + b.bob) * 6 * dt; b.y += Math.cos(t * 0.04 + b.bob) * 5 * dt; }
+
+  if (!state.started || state.paused) return;
+  state.elapsed = (performance.now() - state.startedAt) / 1000;
+
+  /* movement: walk on land, sail on water */
+  let mx = 0, my = 0;
+  if (keys['a'] || keys['arrowleft']) mx -= 1;
+  if (keys['d'] || keys['arrowright']) mx += 1;
+  if (keys['w'] || keys['arrowup']) my -= 1;
+  if (keys['s'] || keys['arrowdown']) my += 1;
+  if (stick.active) { mx += stick.dx; my += stick.dy; }
+  if (DEMO && !state.dialog) {           // screenshot / attract mode
+    const tgt = questTarget();
+    if (tgt) { mx = tgt.x - player.x; my = tgt.y - player.y; }
+    if (nearestNpc(80)) interact();
+  }
+  const mag = Math.hypot(mx, my);
+  const onLand = landDepth(player.x, player.y) < 0.985 || onBridge(player.x, player.y);
+  player.sailing = !onLand;
+  const sprint = keys['shift'] ? 1.55 : 1;
+  const speed = (player.sailing ? 300 : 215) * sprint * (state.rain > 0.6 && !player.sailing ? 0.88 : 1);
+  if (mag > 0.05 && !state.dialog) {
+    mx /= Math.max(1, mag); my /= Math.max(1, mag);
+    player.vx = mx * speed; player.vy = my * speed;
+    player.face = mx < -0.05 ? -1 : (mx > 0.05 ? 1 : player.face);
+    player.angle = Math.atan2(my, mx);
+    player.step += dt * (player.sailing ? 3 : 10) * sprint;
+  } else { player.vx *= 0.8; player.vy *= 0.8; }
+  player.x = Math.max(60, Math.min(WORLD - 60, player.x + player.vx * dt));
+  player.y = Math.max(60, Math.min(WORLD - 60, player.y + player.vy * dt));
+  if (!player.sailing) {                  // solid buildings push you out
+    for (const s of solids) {
+      const dx = player.x - s.x, dy = player.y - s.y, d = Math.hypot(dx, dy);
+      if (d > 0.01 && d < s.r) { player.x = s.x + dx / d * s.r; player.y = s.y + dy / d * s.r; }
+    }
+  }
+
+  /* pickups */
+  for (const l of lanterns) {
+    if (!l.got && Math.hypot(l.x - player.x, l.y - player.y) < 46) {
+      l.got = true; state.lanterns++; sndPickup();
+      toast('🏮 Festival lantern ' + state.lanterns + ' / 12' +
+        (state.lanterns === 12 ? ' — that is all of them!' : ''));
+      if (state.lanterns >= 12 && state.quest === 3) state.quest = 4;
+      refreshHud();
+    }
+  }
+  for (const s of shells) {
+    if (!s.got && Math.hypot(s.x - player.x, s.y - player.y) < 34) {
+      s.got = true; state.shells++; beep(1175, 0.12, 'sine', 0.04); refreshHud();
+    }
+  }
+  if (state.festival > 0) state.festival = Math.min(1, state.festival + dt * 0.25);
+  refreshHud();
+}
+
+/* ---------- drawing helpers ---------- */
+function darkness() {                     // 0 = noon, 1 = midnight
+  const h = state.clockMin / 60;
+  if (h > 7 && h < 17) return 0;
+  if (h >= 19 || h <= 5) return 1;
+  if (h >= 17) return (h - 17) / 2;
+  return 1 - (h - 5) / 2;
+}
+function ellipse(x, y, rx, ry, fill) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = fill; ctx.fill();
+}
+function roundRect(x, y, w, h, r, fill) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill();
+}
+function shadow(x, y, rx, ry) { ellipse(x, y, rx, ry, 'rgba(0,0,0,0.22)'); }
+
+function drawWater(t) {
+  const dark = darkness();
+  const g = ctx.createLinearGradient(0, 0, 0, viewH);
+  g.addColorStop(0, dark > 0.5 ? '#0a2f47' : '#1b7fa8');
+  g.addColorStop(1, dark > 0.5 ? '#062035' : '#146b91');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, viewW, viewH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 2;
+  const step = 150, ox = -(camX % step), oy = -(camY % step);
+  for (let x = ox - step; x < viewW + step; x += step) {
+    for (let y = oy - step; y < viewH + step; y += step) {
+      const wx = x + Math.sin(t * 0.7 + (x + y) * 0.01) * 9;
+      ctx.beginPath(); ctx.arc(wx, y, 26, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    }
+  }
+  /* sparkles where the sun / moon catches the strait */
+  ctx.fillStyle = 'rgba(255,240,200,' + (0.10 + dark * 0.12) + ')';
+  for (let i = 0; i < 60; i++) {
+    const sx = ((i * 373 + Math.floor(t * 2) * 61) % 997) / 997 * viewW;
+    const sy = ((i * 541) % 991) / 991 * viewH;
+    ctx.fillRect(sx, sy, 7, 2);
+  }
+}
+function drawIsland(isl, t) {
+  const x = isl.x - camX + viewW / 2, y = isl.y - camY + viewH / 2;
+  if (x + isl.rx < -80 || x - isl.rx > viewW + 80 || y + isl.ry < -80 || y - isl.ry > viewH + 80) return;
+  ellipse(x, y + 14, isl.rx * 1.04, isl.ry * 1.05, 'rgba(10,70,95,0.55)');   // reef shadow
+  ellipse(x, y, isl.rx, isl.ry, isl.sand);
+  ellipse(x, y, isl.rx * 0.93, isl.ry * 0.92, isl.grass);
+  ellipse(x - isl.rx * 0.2, y - isl.ry * 0.18, isl.rx * 0.55, isl.ry * 0.5, 'rgba(255,255,255,0.07)');
+  /* worn path across the island */
+  ctx.strokeStyle = 'rgba(222,199,150,0.8)'; ctx.lineWidth = 26; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - isl.rx * 0.8, y + isl.ry * 0.25);
+  ctx.quadraticCurveTo(x, y - isl.ry * 0.1, x + isl.rx * 0.8, y + isl.ry * 0.2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(90,60,30,0.85)';
+  ctx.font = 'italic 17px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText(isl.name, x, y - isl.ry * 0.86);
+}
+function drawTree(tr, t) {
+  const x = tr.x - camX + viewW / 2, y = tr.y - camY + viewH / 2;
+  if (x < -60 || y < -60 || x > viewW + 60 || y > viewH + 60) return;
+  shadow(x, y + tr.r * 0.8, tr.r * 0.9, tr.r * 0.32);
+  ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(x, y + tr.r * 0.8); ctx.lineTo(x, y); ctx.stroke();
+  if (tr.mangrove) {                      // stilt roots in the mud
+    ctx.lineWidth = 3;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(x, y + tr.r * 0.4);
+      ctx.lineTo(x + i * tr.r * 0.42, y + tr.r * 1.05); ctx.stroke();
+    }
+  }
+  const sway = Math.sin(t * 1.1 + tr.x * 0.01) * 2;
+  for (const [dx, dy, r] of [[0, -tr.r * 0.5, tr.r], [-tr.r * 0.55, -tr.r * 0.15, tr.r * 0.72], [tr.r * 0.55, -tr.r * 0.15, tr.r * 0.72]]) {
+    ellipse(x + dx + sway, y + dy, r, r * 0.82, 'hsl(' + (128 + tr.hue) + ',42%,' + (tr.mangrove ? 30 : 36) + '%)');
+  }
+  ellipse(x - tr.r * 0.3 + sway, y - tr.r * 0.75, tr.r * 0.42, tr.r * 0.3, 'rgba(255,255,220,0.20)');
+}
+function drawHouse(h) {
+  const x = h.x - camX + viewW / 2, y = h.y - camY + viewH / 2;
+  if (x + h.w < -40 || y + h.h < -40 || x > viewW + 40 || y > viewH + 40) return;
+  shadow(x + h.w / 2, y + h.h + 6, h.w * 0.55, 10);
+  roundRect(x, y + 14, h.w, h.h - 14, 4, h.wall);
+  ctx.fillStyle = h.roof;                 // pitched roof
+  ctx.beginPath();
+  ctx.moveTo(x - 7, y + 18); ctx.lineTo(x + h.w / 2, y - 16); ctx.lineTo(x + h.w + 7, y + 18);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.beginPath(); ctx.moveTo(x + h.w / 2, y - 16); ctx.lineTo(x + h.w + 7, y + 18); ctx.lineTo(x + h.w / 2, y + 18); ctx.fill();
+  const lit = darkness() > 0.35;
+  roundRect(x + h.w * 0.14, y + 28, 15, 17, 2, lit ? '#ffd98a' : '#7fb3c8');
+  roundRect(x + h.w * 0.68, y + 28, 15, 17, 2, lit ? '#ffca6a' : '#7fb3c8');
+  roundRect(x + h.w * 0.42, y + h.h - 30, 17, 30, 3, '#7c4a2d');
+  if (h.sign) {
+    ctx.fillStyle = '#5a3a22'; ctx.font = 'bold 11px Georgia'; ctx.textAlign = 'center';
+    ctx.fillText(h.sign, x + h.w / 2, y + 26);
+  }
+}
+function drawStall(s, t) {
+  const x = s.x - camX + viewW / 2, y = s.y - camY + viewH / 2;
+  if (x < -70 || y < -70 || x > viewW + 70 || y > viewH + 70) return;
+  shadow(x, y + 22, 36, 9);
+  roundRect(x - 30, y - 2, 60, 24, 3, '#a9744f');
+  ctx.fillStyle = s.c;                    // striped awning
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x - 38 + i * 15.2, y - 4); ctx.lineTo(x - 30 + i * 15.2, y - 30);
+    ctx.lineTo(x - 15 + i * 15.2, y - 30); ctx.lineTo(x - 23 + i * 15.2, y - 4);
+    ctx.fillStyle = i % 2 ? '#fff6e0' : s.c; ctx.fill();
+  }
+  ctx.font = '19px serif'; ctx.textAlign = 'center';
+  ctx.fillText(s.goods, x, y + 16);
+}
+function drawBoatShape(x, y, a, c, t, bob) {
+  ctx.save(); ctx.translate(x, y + Math.sin(t * 1.6 + bob) * 2.5); ctx.rotate(a);
+  shadow(0, 10, 34, 8);
+  ctx.fillStyle = c;
+  ctx.beginPath(); ctx.moveTo(-34, -11); ctx.lineTo(26, -11); ctx.lineTo(40, 0);
+  ctx.lineTo(26, 11); ctx.lineTo(-34, 11); ctx.lineTo(-42, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,246,224,0.9)';
+  ctx.beginPath(); ctx.moveTo(2, -3); ctx.lineTo(2, -40); ctx.lineTo(26, -3); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(2, 4); ctx.lineTo(2, -42); ctx.stroke();
+  ctx.restore();
+}
+function drawLighthouse(t) {
+  const x = lighthouse.x - camX + viewW / 2, y = lighthouse.y - camY + viewH / 2;
+  if (x < -220 || y < -320 || x > viewW + 220 || y > viewH + 220) return;
+  shadow(x, y + 44, 52, 14);
+  for (let i = 0; i < 5; i++) {           // red / white bands, tapering
+    const wTop = 30 - i * 3.4, wBot = 33 - i * 3.4, yy = y + 40 - i * 34;
+    ctx.fillStyle = i % 2 ? '#f6efe0' : '#c0392b';
+    ctx.beginPath();
+    ctx.moveTo(x - wBot, yy); ctx.lineTo(x - wTop, yy - 34);
+    ctx.lineTo(x + wTop, yy - 34); ctx.lineTo(x + wBot, yy); ctx.closePath(); ctx.fill();
+  }
+  roundRect(x - 17, y - 148, 34, 26, 3, '#33424f');
+  const glow = lighthouse.lit ? (0.65 + Math.sin(t * 2.2) * 0.2) : 0.12;
+  ellipse(x, y - 135, 11, 11, 'rgba(255,220,130,' + glow + ')');
+  ctx.fillStyle = '#22303c';
+  ctx.beginPath(); ctx.moveTo(x - 22, y - 148); ctx.lineTo(x, y - 172); ctx.lineTo(x + 22, y - 148); ctx.fill();
+  if (lighthouse.lit && darkness() > 0.15) {   // sweeping beam after dusk
+    const a = t * 0.45;
+    const grad = ctx.createRadialGradient(x, y - 135, 10, x, y - 135, 560);
+    grad.addColorStop(0, 'rgba(255,230,160,0.34)'); grad.addColorStop(1, 'rgba(255,230,160,0)');
+    ctx.fillStyle = grad;
+    for (const dir of [a, a + Math.PI]) {
+      ctx.beginPath(); ctx.moveTo(x, y - 135);
+      ctx.arc(x, y - 135, 560, dir - 0.16, dir + 0.16); ctx.closePath(); ctx.fill();
+    }
+  }
+}
+function drawPerson(x, y, c, hat, face, step, isPlayer, t) {
+  shadow(x, y + 16, 15, 5);
+  const bob = Math.abs(Math.sin(step)) * 2.4;
+  const legSwing = Math.sin(step) * 7;
+  ctx.strokeStyle = '#4a3a2c'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y + 2 - bob); ctx.lineTo(x + legSwing, y + 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, y + 2 - bob); ctx.lineTo(x - legSwing, y + 16); ctx.stroke();
+  roundRect(x - 10, y - 20 - bob, 20, 24, 7, c);                    // tunic
+  ctx.strokeStyle = c; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(x - 9, y - 14 - bob); ctx.lineTo(x - 14, y - 2 - bob + Math.sin(step) * 3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 9, y - 14 - bob); ctx.lineTo(x + 14, y - 2 - bob - Math.sin(step) * 3); ctx.stroke();
+  ellipse(x, y - 29 - bob, 9.5, 10.5, '#e8b48c');                   // head
+  ctx.fillStyle = hat;                                              // hat brim + crown
+  ellipse(x, y - 36 - bob, 14, 4.5, hat);
+  roundRect(x - 8, y - 46 - bob, 16, 11, 4, hat);
+  ctx.fillStyle = '#33241a';
+  ctx.fillRect(x + face * 4 - 1.4, y - 30 - bob, 2.8, 2.8);         // eye
+  if (isPlayer) {                                                   // festival lantern in hand
+    const lx = x + face * 17, ly = y - 4 - bob + Math.sin(t * 2.4) * 2;
+    ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + face * 13, y - 8 - bob); ctx.lineTo(lx, ly - 8); ctx.stroke();
+    ellipse(lx, ly, 7, 9, '#ffb84d');
+    ellipse(lx, ly, 3.4, 4.6, '#ffe9b8');
+  }
+}
+
+function drawLantern(l, t) {
+  if (l.got) return;
+  const x = l.x - camX + viewW / 2, y = l.y - camY + viewH / 2;
+  if (x < -50 || y < -70 || x > viewW + 50 || y > viewH + 50) return;
+  const sway = Math.sin(t * 1.7 + l.sway) * 4, bob = Math.sin(t * 2.1 + l.sway) * 3;
+  ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x, y + 26); ctx.lineTo(x, y - 34); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x, y - 34); ctx.lineTo(x + 18, y - 34); ctx.stroke();
+  const lx = x + 18 + sway, ly = y - 16 + bob;
+  const halo = ctx.createRadialGradient(lx, ly, 2, lx, ly, 46);
+  halo.addColorStop(0, 'rgba(255,190,90,' + (0.35 + darkness() * 0.4) + ')');
+  halo.addColorStop(1, 'rgba(255,190,90,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(lx, ly, 46, 0, Math.PI * 2); ctx.fill();
+  ellipse(lx, ly, 10, 13, '#ff9f43');
+  ellipse(lx, ly, 5, 7.5, '#ffe9b8');
+  ctx.fillStyle = '#7c4a2d'; ctx.fillRect(lx - 6, ly - 15, 12, 4); ctx.fillRect(lx - 6, ly + 11, 12, 4);
+}
+function drawMarker(t) {
+  const tgt = questTarget(); if (!tgt || state.quest >= 5) return;
+  const x = tgt.x - camX + viewW / 2, y = tgt.y - camY + viewH / 2;
+  const bob = Math.sin(t * 3) * 6;
+  if (x > 30 && x < viewW - 30 && y > 30 && y < viewH - 30) {
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 58 + bob); ctx.lineTo(x - 11, y - 80 + bob); ctx.lineTo(x + 11, y - 80 + bob);
+    ctx.closePath(); ctx.fill();
+    ctx.font = 'bold 15px Georgia'; ctx.textAlign = 'center'; ctx.fillText('!', x, y - 84 + bob);
+  } else {                                // edge arrow toward the goal
+    const cx = viewW / 2, cy = viewH / 2;
+    const a = Math.atan2(y - cy, x - cx);
+    const ex = cx + Math.cos(a) * (Math.min(viewW, viewH) / 2 - 54);
+    const ey = cy + Math.sin(a) * (Math.min(viewW, viewH) / 2 - 54);
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+    ctx.fillStyle = 'rgba(255,209,102,0.92)';
+    ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -13); ctx.lineTo(-6, 0); ctx.lineTo(-12, 13);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    const dist = Math.round(Math.hypot(tgt.x - player.x, tgt.y - player.y) / 10);
+    ctx.fillStyle = '#ffe9b8'; ctx.font = 'bold 13px Georgia'; ctx.textAlign = 'center';
+    ctx.fillText(dist + ' m', ex, ey + 30);
+  }
+}
+function drawSky(t) {
+  const dark = darkness();
+  if (dark > 0.02) {
+    ctx.fillStyle = 'rgba(8,16,48,' + (dark * 0.52) + ')';
+    ctx.fillRect(0, 0, viewW, viewH);
+    for (const s of stars) {              // stars fade in with the dark
+      const a = dark * (0.45 + 0.55 * Math.abs(Math.sin(t * 1.4 + s.tw)));
+      ctx.fillStyle = 'rgba(255,250,220,' + a.toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(s.x * viewW, s.y * viewH, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+    const mx = viewW * 0.82, my = viewH * 0.13;   // moon
+    ellipse(mx, my, 26, 26, 'rgba(246,240,214,' + (0.25 + dark * 0.75) + ')');
+    ellipse(mx - 11, my - 6, 22, 22, 'rgba(10,22,54,' + (dark * 0.85) + ')');
+  } else {
+    const sx = viewW * 0.85, sy = viewH * 0.12;   // sun
+    const g = ctx.createRadialGradient(sx, sy, 8, sx, sy, 130);
+    g.addColorStop(0, 'rgba(255,236,170,0.85)'); g.addColorStop(1, 'rgba(255,236,170,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, 130, 0, Math.PI * 2); ctx.fill();
+    ellipse(sx, sy, 30, 30, '#ffe9a8');
+  }
+  const h = state.clockMin / 60;          // dawn / dusk blush
+  const blush = Math.max(0, 1 - Math.abs(h - 6.4) / 1.1, 1 - Math.abs(h - 18.2) / 1.1);
+  if (blush > 0) {
+    ctx.fillStyle = 'rgba(255,140,80,' + (blush * 0.16) + ')';
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+  if (dark > 0.45) {                      // fireflies over the mangroves
+    for (const f of fireflies) {
+      const x = f.x - camX + viewW / 2 + Math.sin(t * 0.9 + f.p) * 26;
+      const y = f.y - camY + viewH / 2 + Math.cos(t * 0.7 + f.p * 2) * 18;
+      if (x < 0 || y < 0 || x > viewW || y > viewH) continue;
+      const a = 0.35 + 0.65 * Math.abs(Math.sin(t * 2 + f.p * 3));
+      ctx.fillStyle = 'rgba(220,255,170,' + (a * dark).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (state.rain > 0.03) {                // rain squall
+    ctx.fillStyle = 'rgba(40,60,90,' + (state.rain * 0.22) + ')';
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.strokeStyle = 'rgba(190,220,255,' + (state.rain * 0.55) + ')'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (const d of raindrops) {
+      const x = ((d.x + t * 0.05) % 1) * (viewW + 120) - 60;
+      const y = ((d.y + t * 0.55 * d.s) % 1) * viewH;
+      ctx.moveTo(x, y); ctx.lineTo(x - 7, y + 17);
+    }
+    ctx.stroke();
+  }
+  if (state.festival > 0) {               // festival fireworks over the harbor
+    for (let i = 0; i < 5; i++) {
+      const phase = (t * 0.35 + i * 0.37) % 1;
+      const fx = viewW * (0.18 + i * 0.16), fy = viewH * (0.16 + (i % 3) * 0.09);
+      const rad = phase * 92, alpha = (1 - phase) * state.festival;
+      ctx.strokeStyle = 'hsla(' + (i * 67 + 20) + ',90%,72%,' + alpha.toFixed(3) + ')';
+      ctx.lineWidth = 2.4;
+      for (let k = 0; k < 14; k++) {
+        const a = k / 14 * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(fx + Math.cos(a) * rad * 0.72, fy + Math.sin(a) * rad * 0.72);
+        ctx.lineTo(fx + Math.cos(a) * rad, fy + Math.sin(a) * rad);
+        ctx.stroke();
+      }
+    }
+  }
+}
+function drawMinimap(t) {
+  if (!state.showMini) return;
+  const S = 336, k = S / WORLD;
+  mctx.clearRect(0, 0, S, S);
+  mctx.fillStyle = '#0d4a68'; mctx.fillRect(0, 0, S, S);
+  for (const isl of islands) {
+    mctx.beginPath();
+    mctx.ellipse(isl.x * k, isl.y * k, isl.rx * k, isl.ry * k, 0, 0, Math.PI * 2);
+    mctx.fillStyle = isl.grass; mctx.fill();
+    mctx.strokeStyle = isl.sand; mctx.lineWidth = 3; mctx.stroke();
+  }
+  mctx.fillStyle = 'rgba(255,240,200,0.85)';
+  for (const l of lanterns) if (!l.got) { mctx.beginPath(); mctx.arc(l.x * k, l.y * k, 3.4, 0, 7); mctx.fill(); }
+  for (const n of npcs) { mctx.fillStyle = n.c; mctx.beginPath(); mctx.arc(n.x * k, n.y * k, 4.4, 0, 7); mctx.fill(); }
+  const tgt = questTarget();
+  if (tgt && state.quest < 5) {
+    mctx.strokeStyle = '#ffd166'; mctx.lineWidth = 3;
+    mctx.beginPath(); mctx.arc(tgt.x * k, tgt.y * k, 9 + Math.sin(t * 4) * 2.5, 0, 7); mctx.stroke();
+  }
+  mctx.fillStyle = '#ffffff';
+  mctx.beginPath(); mctx.arc(player.x * k, player.y * k, 5.6, 0, 7); mctx.fill();
+  mctx.strokeStyle = '#c97a1e'; mctx.lineWidth = 2.6; mctx.stroke();
+}
+function render(t) {
+  camX += (player.x - camX) * 0.12;
+  camY += (player.y - camY) * 0.12;
+  drawWater(t);
+  for (const isl of islands) drawIsland(isl, t);
+  for (const b of bridges) {              // causeway deck, rails and posts
+    const x1 = b.x1 - camX + viewW / 2, y1 = b.y1 - camY + viewH / 2;
+    const x2 = b.x2 - camX + viewW / 2, y2 = b.y2 - camY + viewH / 2;
+    ctx.strokeStyle = 'rgba(20,60,80,0.45)'; ctx.lineWidth = 44; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1 + 8); ctx.lineTo(x2, y2 + 8); ctx.stroke();
+    ctx.strokeStyle = '#9a7350'; ctx.lineWidth = 36;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(90,60,35,0.55)'; ctx.lineWidth = 3;
+    const len = Math.hypot(x2 - x1, y2 - y1), steps = Math.floor(len / 34);
+    for (let i = 0; i <= steps; i++) {
+      const px = x1 + (x2 - x1) * i / steps, py = y1 + (y2 - y1) * i / steps;
+      const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+      ctx.beginPath();
+      ctx.moveTo(px + nx * 18, py + ny * 18); ctx.lineTo(px - nx * 18, py - ny * 18); ctx.stroke();
+      if (i % 3 === 0) {                  // lantern posts along the rail
+        ellipse(px + nx * 20, py + ny * 20, 4, 4, '#6b4a2f');
+        ellipse(px - nx * 20, py - ny * 20, 4, 4, '#6b4a2f');
+      }
+    }
+  }
+  /* flowers + shells + rocks, cheap ground detail */
+  for (const f of flowers) {
+    const x = f.x - camX + viewW / 2, y = f.y - camY + viewH / 2;
+    if (x < -8 || y < -8 || x > viewW + 8 || y > viewH + 8) continue;
+    ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill();
+  }
+  for (const s of shells) {
+    if (s.got) continue;
+    const x = s.x - camX + viewW / 2, y = s.y - camY + viewH / 2;
+    if (x < -8 || y < -8 || x > viewW + 8 || y > viewH + 8) continue;
+    ellipse(x, y, 6, 4.4, s.c);
+    ctx.strokeStyle = 'rgba(160,110,90,0.7)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(x, y, 3.4, Math.PI, 0); ctx.stroke();
+  }
+  for (const r of rocks) {
+    const x = r.x - camX + viewW / 2, y = r.y - camY + viewH / 2;
+    if (x < -40 || y < -40 || x > viewW + 40 || y > viewH + 40) continue;
+    ellipse(x, y, r.r, r.r * 0.72, '#8d99a6');
+    ellipse(x - r.r * 0.3, y - r.r * 0.28, r.r * 0.5, r.r * 0.34, '#aebac4');
+  }
+  for (const d of docks) {                // wooden jetty planks
+    const x = d.x - camX + viewW / 2, y = d.y - camY + viewH / 2;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(d.a);
+    ctx.fillStyle = '#8a6544'; ctx.fillRect(0, -13, 110, 26);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    for (let i = 0; i < 7; i++) ctx.fillRect(6 + i * 15, -13, 3, 26);
+    ctx.restore();
+  }
+  const drawables = [];
+  for (const tr of trees) drawables.push({ y: tr.y, fn: () => drawTree(tr, t) });
+  for (const h of houses) drawables.push({ y: h.y + h.h, fn: () => drawHouse(h) });
+  for (const s of stalls) drawables.push({ y: s.y + 24, fn: () => drawStall(s, t) });
+  for (const b of boats) drawables.push({ y: b.y + 12, fn: () => drawBoatShape(b.x - camX + viewW / 2, b.y - camY + viewH / 2, b.a, b.c, t, b.bob) });
+  drawables.push({ y: lighthouse.y + 44, fn: () => drawLighthouse(t) });
+  for (const l of lanterns) drawables.push({ y: l.y + 26, fn: () => drawLantern(l, t) });
+  for (const n of npcs) drawables.push({ y: n.y + 16, fn: () => {
+    drawPerson(n.x - camX + viewW / 2, n.y - camY + viewH / 2, n.c, n.hat, n.face, n.step, false, t);
+    const d = Math.hypot(n.x - player.x, n.y - player.y);
+    if (d < 260) {
+      ctx.fillStyle = 'rgba(255,248,231,0.95)'; ctx.font = '13px Georgia'; ctx.textAlign = 'center';
+      ctx.fillText(n.name, n.x - camX + viewW / 2, n.y - camY + viewH / 2 - 56);
+      if (d < 95 && !state.dialog) {
+        ctx.fillStyle = '#ffd166'; ctx.font = 'bold 13px Georgia';
+        ctx.fillText('[E] Talk', n.x - camX + viewW / 2, n.y - camY + viewH / 2 - 74);
+      }
+    }
+  } });
+  drawables.push({ y: player.y + 16, fn: () => {
+    const x = viewW / 2 + (player.x - camX), y = viewH / 2 + (player.y - camY);
+    if (player.sailing) {
+      drawBoatShape(x, y + 12, player.angle, '#b5523c', t, 1.3);
+      drawPerson(x, y - 8, '#e8a33d', '#7c2d3e', player.face, 0, true, t);
+    } else {
+      drawPerson(x, y, '#e8a33d', '#7c2d3e', player.face, player.step, true, t);
+    }
+  } });
+  drawables.sort((a, b) => a.y - b.y);
+  for (const d of drawables) d.fn();
+  drawSky(t);
+  drawMarker(t);
+  /* clock + weather readout */
+  const hh = Math.floor(state.clockMin / 60), mm = Math.floor(state.clockMin % 60);
+  $('clock').textContent = (darkness() > 0.5 ? '🌙 ' : '☀ ') +
+    String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  $('weather').textContent = state.rain > 0.55 ? '🌧 rain squall'
+    : state.rain > 0.12 ? '🌦 passing shower'
+    : darkness() > 0.5 ? 'clear night' : 'clear skies';
+  drawMinimap(t);
+}
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  viewW = innerWidth; viewH = innerHeight;
+  canvas.width = viewW * dpr; canvas.height = viewH * dpr;
+  canvas.style.width = viewW + 'px'; canvas.style.height = viewH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+/* screenshot / deep-link helpers: ?at=market&clock=21&lit=1&demo=1 */
+(function applyParams() {
+  const at = params.get('at');
+  const spots = { harbor: [1150, 2620], market: [2650, 3060], lighthouse: [3220, 1220],
+    mangrove: [1250, 1150], coral: [2350, 2030], sail: [1980, 2780] };
+  if (at && spots[at]) { player.x = spots[at][0]; player.y = spots[at][1]; camX = player.x; camY = player.y; }
+  if (params.has('clock')) state.clockMin = parseFloat(params.get('clock')) * 60;
+  if (params.has('rain')) { state.rain = state.rainTarget = 1; }
+  if (params.has('lit')) { lighthouse.lit = true; }
+  if (params.has('festival')) { lighthouse.lit = true; state.festival = 1; state.quest = 5; }
+  if (params.has('lanterns')) {
+    const n = Math.min(12, parseInt(params.get('lanterns'), 10) || 0);
+    lanterns.forEach((l, i) => { if (i < n) l.got = true; });
+    state.lanterns = n;
+  }
+  if (params.has('quest')) state.quest = Math.max(0, Math.min(5, parseInt(params.get('quest'), 10) || 0));
+  if (DEMO || params.has('shot')) startGame();
+  refreshHud();
+})();
+
+function frame(ts) {
+  const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+  lastTs = ts;
+  if (!state.paused) update(dt, ts / 1000);
+  render(ts / 1000);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
